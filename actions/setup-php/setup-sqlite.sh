@@ -49,9 +49,10 @@ runtime_directory=$(mktemp -d "$RUNNER_TEMP/php-sqlite.XXXXXX")
 package="$runtime_directory/sqlite.deb"
 package_path="pool/main/s/sqlite3/libsqlite3-0_3.46.1-9ubuntu0.3_${architecture}.deb"
 curl_options=(--fail --silent --show-error --location --retry 1 --connect-timeout 3 --max-time 15 --output "$package")
-# The snapshot and Launchpad retain the pinned package after live mirrors replace it.
+# Ubuntu mirrors can replace the pinned package on different schedules.
 curl "${curl_options[@]}" "https://security.ubuntu.com/ubuntu/$package_path" ||
   curl "${curl_options[@]}" "http://azure.archive.ubuntu.com/ubuntu/$package_path" ||
+  curl "${curl_options[@]}" "https://no.archive.ubuntu.com/ubuntu/$package_path" ||
   curl "${curl_options[@]}" "https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/$package_path" ||
   curl "${curl_options[@]}" "https://launchpadlibrarian.net/$launchpad_file/${package_path##*/}"
 echo "$checksum  $package" | sha256sum --check
