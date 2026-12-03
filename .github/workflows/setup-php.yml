@@ -89,7 +89,7 @@ jobs:
         with:
           extensions: pdo_sqlite, sqlite3
           coverage: none
-      - name: Measure SQLite setup with live archives unavailable
+      - name: Measure SQLite setup with security and Azure archives unavailable
         shell: bash
         run: |
           native_version=$(php -r 'echo (new PDO("sqlite::memory:"))->query("SELECT sqlite_version()")->fetchColumn();')
@@ -111,7 +111,7 @@ jobs:
           bash actions/setup-php/setup-sqlite.sh
           elapsed=$(awk -v start="$started" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f", end - start }')
           test "$(wc -l < "$LIVE_ARCHIVE_FAILURE_MARKER")" -eq 2
-          printf '### SQLite snapshot setup on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (both live archives unavailable; snapshot download, extraction and PHP verification).\n' '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
+          printf '### SQLite archive fallback on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (security and Azure archives unavailable; fallback download, extraction and PHP verification).\n' '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify upgraded runtime
         run: |
           test "${LD_LIBRARY_PATH:-}" = /usr/local/lib
