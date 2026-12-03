@@ -32,10 +32,12 @@ architecture=$(dpkg --print-architecture)
 case "$architecture" in
   amd64)
     checksum=ff4b5a1e7c028a4bcc30076e4d8197aad1a910df44f4dc8dcf253e9ee9a3a367
+    launchpad_file=876266862
     library_directory=x86_64-linux-gnu
     ;;
   arm64)
     checksum=c79eb1e82eeb3509af1a9792a5758ff3c4fed4b69bc8cd7c5871adafc30c19a9
+    launchpad_file=876266895
     library_directory=aarch64-linux-gnu
     ;;
   *) echo "Unsupported SQLite architecture: $architecture" >&2; exit 1 ;;
@@ -47,10 +49,11 @@ runtime_directory=$(mktemp -d "$RUNNER_TEMP/php-sqlite.XXXXXX")
 package="$runtime_directory/sqlite.deb"
 package_path="pool/main/s/sqlite3/libsqlite3-0_3.46.1-9ubuntu0.3_${architecture}.deb"
 curl_options=(--fail --silent --show-error --location --retry 1 --connect-timeout 3 --max-time 15 --output "$package")
-# The snapshot retains this exact package after live mirrors replace it with security updates.
+# The snapshot and Launchpad retain the pinned package after live mirrors replace it.
 curl "${curl_options[@]}" "https://security.ubuntu.com/ubuntu/$package_path" ||
   curl "${curl_options[@]}" "http://azure.archive.ubuntu.com/ubuntu/$package_path" ||
-  curl "${curl_options[@]}" "https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/$package_path"
+  curl "${curl_options[@]}" "https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/$package_path" ||
+  curl "${curl_options[@]}" "https://launchpadlibrarian.net/$launchpad_file/${package_path##*/}"
 echo "$checksum  $package" | sha256sum --check
 dpkg-deb --extract "$package" "$runtime_directory"
 

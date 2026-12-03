@@ -89,7 +89,7 @@ jobs:
         with:
           extensions: pdo_sqlite, sqlite3
           coverage: none
-      - name: Measure SQLite setup with live archives unavailable
+      - name: Measure SQLite setup with Ubuntu mirrors unavailable
         shell: bash
         run: |
           native_version=$(php -r 'echo (new PDO("sqlite::memory:"))->query("SELECT sqlite_version()")->fetchColumn();')
@@ -97,11 +97,11 @@ jobs:
             echo "Native SQLite $native_version already meets the baseline; no download benchmark needed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          export LIVE_ARCHIVE_FAILURE_MARKER="$RUNNER_TEMP/sqlite-live-archives-failed"
+          export UBUNTU_MIRROR_FAILURE_MARKER="$RUNNER_TEMP/sqlite-ubuntu-mirrors-failed"
           curl() {
-            if [[ "$*" == *https://security.ubuntu.com/ubuntu/* || "$*" == *http://azure.archive.ubuntu.com/ubuntu/* ]]; then
-              echo 'Simulating an unavailable live archive.' >&2
-              echo attempted >> "$LIVE_ARCHIVE_FAILURE_MARKER"
+            if [[ "$*" == *https://security.ubuntu.com/ubuntu/* || "$*" == *http://azure.archive.ubuntu.com/ubuntu/* || "$*" == *https://snapshot.ubuntu.com/ubuntu/* ]]; then
+              echo 'Simulating an unavailable Ubuntu mirror.' >&2
+              echo attempted >> "$UBUNTU_MIRROR_FAILURE_MARKER"
               return 22
             fi
             command curl "$@"
@@ -110,8 +110,8 @@ jobs:
           started=$EPOCHREALTIME
           bash actions/setup-php/setup-sqlite.sh
           elapsed=$(awk -v start="$started" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f", end - start }')
-          test "$(wc -l < "$LIVE_ARCHIVE_FAILURE_MARKER")" -eq 2
-          printf '### SQLite snapshot setup on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (both live archives unavailable; snapshot download, extraction and PHP verification).\n' '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
+          test "$(wc -l < "$UBUNTU_MIRROR_FAILURE_MARKER")" -eq 3
+          printf '### SQLite Launchpad setup on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (mirrors and snapshot unavailable; Launchpad download, extraction and PHP verification).\n' '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify upgraded runtime
         run: |
           test "${LD_LIBRARY_PATH:-}" = /usr/local/lib
