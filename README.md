@@ -12,9 +12,13 @@ To disable caching for a job, pass `use-builds-cache: 'false'` under `with`.
 On Ubuntu 24.04 x64 and ARM runners, enabled PHP SQLite extensions use SQLite
 3.46 or newer so deeply nested queries work. When the installed library is older,
 the action downloads a checksum-verified Ubuntu SQLite 3.46.1 package and installs
-a private library beside the PHP extensions. If both live mirrors are unavailable
-or no longer carry the pinned package, the action uses a dated Ubuntu archive
-snapshot with the same checksum verification. The runner's `patchelf` tool binds
+a private library beside the PHP extensions. Downloads use the versioned build
+file in Canonical's Launchpad archive, with the official Ubuntu archive as a
+fallback. This avoids relying on a rotating live mirror or the Ubuntu snapshot
+service as the only source. No binary packages are stored in this repository.
+The package revision, Launchpad file IDs, and SHA-256 hashes are pinned together
+in `actions/setup-php/setup-sqlite.sh` and must be updated together.
+The runner's `patchelf` tool binds
 only the enabled PHP extensions to that library. No compilation, system
 package changes or loader environment variables are required; native SQLite and
 Docker actions keep their original runtime. Newer libraries, disabled SQLite

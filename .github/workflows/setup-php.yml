@@ -79,6 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-ubuntu-2404-arm]
+        source: [launchpad, archive]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     steps:
@@ -89,29 +90,59 @@ jobs:
         with:
           extensions: pdo_sqlite, sqlite3
           coverage: none
-      - name: Measure SQLite setup with live archives unavailable
+      - name: Verify SQLite download sources and checksum rejection
+        env:
+          SQLITE_PACKAGE_SOURCE: ${{ matrix.source }}
         shell: bash
         run: |
           native_version=$(php -r 'echo (new PDO("sqlite::memory:"))->query("SELECT sqlite_version()")->fetchColumn();')
           if php -r 'exit(version_compare($argv[1], "3.46.0", ">=") ? 0 : 1);' "$native_version"; then
-            echo "Native SQLite $native_version already meets the baseline; no download benchmark needed." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "Expected an older SQLite runtime to exercise the upgrade; got $native_version." >&2
+            exit 1
           fi
-          export LIVE_ARCHIVE_FAILURE_MARKER="$RUNNER_TEMP/sqlite-live-archives-failed"
+          export LAUNCHPAD_FAILURE_MARKER="$RUNNER_TEMP/sqlite-launchpad-failed"
           curl() {
-            if [[ "$*" == *https://security.ubuntu.com/ubuntu/* || "$*" == *http://azure.archive.ubuntu.com/ubuntu/* ]]; then
-              echo 'Simulating an unavailable live archive.' >&2
-              echo attempted >> "$LIVE_ARCHIVE_FAILURE_MARKER"
+            if [[ "${SQLITE_CORRUPT_DOWNLOAD:-}" == 1 ]]; then
+              while (( $# )); do
+                if [[ "$1" == --output ]]; then
+                  printf 'corrupt' > "$2"
+                  return 0
+                fi
+                shift
+              done
+              return 1
+            fi
+            if [[ "$*" == *https://launchpadlibrarian.net/* ]]; then
+              if [[ "$SQLITE_PACKAGE_SOURCE" == archive ]]; then
+                echo attempted >> "$LAUNCHPAD_FAILURE_MARKER"
+                return 22
+              fi
+            elif [[ "$SQLITE_PACKAGE_SOURCE" == launchpad ]]; then
+              echo 'Only the Launchpad source is allowed in this case.' >&2
               return 22
             fi
             command curl "$@"
           }
           export -f curl
+
+          # Reject a damaged package before changing either PHP extension.
+          if SQLITE_CORRUPT_DOWNLOAD=1 bash actions/setup-php/setup-sqlite.sh > "$RUNNER_TEMP/sqlite-corruption.log" 2>&1; then
+            echo 'SQLite setup accepted a damaged package.' >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/sqlite-corruption.log"
+          grep -q 'FAILED' "$RUNNER_TEMP/sqlite-corruption.log"
+          test "$(php -r 'echo (new PDO("sqlite::memory:"))->query("SELECT sqlite_version()")->fetchColumn();')" = "$native_version"
+
           started=$EPOCHREALTIME
           bash actions/setup-php/setup-sqlite.sh
           elapsed=$(awk -v start="$started" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f", end - start }')
-          test "$(wc -l < "$LIVE_ARCHIVE_FAILURE_MARKER")" -eq 2
-          printf '### SQLite snapshot setup on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (both live archives unavailable; snapshot download, extraction and PHP verification).\n' '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SQLITE_PACKAGE_SOURCE" == archive ]]; then
+            test "$(wc -l < "$LAUNCHPAD_FAILURE_MARKER")" -eq 1
+          else
+            test ! -e "$LAUNCHPAD_FAILURE_MARKER"
+          fi
+          printf '### SQLite %s download on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (download, checksum verification, extraction and PHP verification).\n' "$SQLITE_PACKAGE_SOURCE" '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify upgraded runtime
         run: |
           test "${LD_LIBRARY_PATH:-}" = /usr/local/lib
