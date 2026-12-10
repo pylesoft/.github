@@ -48,10 +48,17 @@ started_at=${EPOCHREALTIME/./}
 runtime_directory=$(mktemp -d "$RUNNER_TEMP/php-sqlite.XXXXXX")
 package="$runtime_directory/sqlite.deb"
 package_name="libsqlite3-0_3.46.1-9ubuntu0.5_${architecture}.deb"
-curl_options=(--fail --silent --show-error --location --retry 1 --connect-timeout 3 --max-time 15 --output "$package")
-# Launchpad's versioned build files survive package rotation on the live Ubuntu mirrors.
-curl "${curl_options[@]}" "https://launchpadlibrarian.net/$launchpad_file/$package_name" ||
-  curl "${curl_options[@]}" "https://archive.ubuntu.com/ubuntu/pool/main/s/sqlite3/$package_name"
+curl_options=(--fail --silent --show-error --location --connect-timeout 3 --output "$package")
+archive_url="https://archive.ubuntu.com/ubuntu/pool/main/s/sqlite3/$package_name"
+launchpad_url="https://launchpadlibrarian.net/$launchpad_file/$package_name"
+if [[ "$architecture" == amd64 ]]; then
+  # Try the fast archive once. Launchpad retains the exact build after mirror rotation.
+  curl "${curl_options[@]}" --max-time 5 "$archive_url" ||
+    curl "${curl_options[@]}" --retry 1 --max-time 15 "$launchpad_url"
+else
+  curl "${curl_options[@]}" --retry 1 --max-time 15 "$launchpad_url" ||
+    curl "${curl_options[@]}" --retry 1 --max-time 15 "$archive_url"
+fi
 echo "$checksum  $package" | sha256sum --check
 dpkg-deb --extract "$package" "$runtime_directory"
 
