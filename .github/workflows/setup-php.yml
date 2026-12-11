@@ -100,7 +100,7 @@ jobs:
             echo "Expected an older SQLite runtime to exercise the upgrade; got $native_version." >&2
             exit 1
           fi
-          export LAUNCHPAD_FAILURE_MARKER="$RUNNER_TEMP/sqlite-launchpad-failed"
+          export SOURCE_ATTEMPTS="$RUNNER_TEMP/sqlite-download-attempts"
           curl() {
             if [[ "${SQLITE_CORRUPT_DOWNLOAD:-}" == 1 ]]; then
               while (( $# )); do
@@ -112,15 +112,14 @@ jobs:
               done
               return 1
             fi
-            if [[ "$*" == *https://launchpadlibrarian.net/* ]]; then
-              if [[ "$SQLITE_PACKAGE_SOURCE" == archive ]]; then
-                echo attempted >> "$LAUNCHPAD_FAILURE_MARKER"
-                return 22
-              fi
-            elif [[ "$SQLITE_PACKAGE_SOURCE" == launchpad ]]; then
-              echo 'Only the Launchpad source is allowed in this case.' >&2
-              return 22
-            fi
+            local source
+            case "${!#}" in
+              https://launchpadlibrarian.net/*) source=launchpad ;;
+              https://archive.ubuntu.com/*) source=archive ;;
+              *) return 22 ;;
+            esac
+            echo "$source" >> "$SOURCE_ATTEMPTS"
+            [[ "$source" == "$SQLITE_PACKAGE_SOURCE" ]] || return 22
             command curl "$@"
           }
           export -f curl
@@ -137,11 +136,13 @@ jobs:
           started=$EPOCHREALTIME
           bash actions/setup-php/setup-sqlite.sh
           elapsed=$(awk -v start="$started" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f", end - start }')
-          if [[ "$SQLITE_PACKAGE_SOURCE" == archive ]]; then
-            test "$(wc -l < "$LAUNCHPAD_FAILURE_MARKER")" -eq 1
-          else
-            test ! -e "$LAUNCHPAD_FAILURE_MARKER"
+          primary=launchpad
+          if [[ "$(dpkg --print-architecture)" == amd64 ]]; then primary=archive; fi
+          expected="$primary"
+          if [[ "$SQLITE_PACKAGE_SOURCE" != "$primary" ]]; then
+            expected+=$'\n'"$SQLITE_PACKAGE_SOURCE"
           fi
+          test "$(cat "$SOURCE_ATTEMPTS")" = "$expected"
           printf '### SQLite %s download on %s\n\nNative SQLite: %s\n\nAdded setup: **%s seconds** (download, checksum verification, extraction and PHP verification).\n' "$SQLITE_PACKAGE_SOURCE" '${{ matrix.runner }}' "$native_version" "$elapsed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify upgraded runtime
         run: |
